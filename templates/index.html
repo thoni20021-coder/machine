@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reconocimiento Facial - KNN</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 40px;
+            max-width: 800px;
+            width: 100%;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .result {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .result.show {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .image-container {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .image-container img {
+            max-width: 100%;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .info-item {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .info-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+        
+        .info-value {
+            color: #333;
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #667eea;
+            font-size: 1.2em;
+            display: none;
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .metrics {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .metrics.show {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+        
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+        
+        .metric-label {
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .metric-value {
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧠 Reconocimiento Facial</h1>
+        <p class="subtitle">Clasificación con K-Nearest Neighbors</p>
+        
+        <div class="buttons">
+            <button onclick="predictFace()">🎲 Predecir Rostro</button>
+            <button onclick="showMetrics()">📊 Ver Métricas</button>
+        </div>
+        
+        <div class="loading" id="loading">
+            ⏳ Procesando...
+        </div>
+        
+        <div class="result" id="result">
+            <div class="image-container">
+                <img id="faceImage" src="" alt="Rostro">
+            </div>
+            
+            <div class="info">
+                <div class="info-item">
+                    <div class="info-label">Persona Real</div>
+                    <div class="info-value" id="realPerson">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Predicción</div>
+                    <div class="info-value" id="predictedPerson">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Precisión Global</div>
+                    <div class="info-value" id="accuracy">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Tests Realizados</div>
+                    <div class="info-value" id="totalTests">-</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="metrics" id="metrics">
+            <h2 style="text-align: center; margin-bottom: 20px;">📈 Métricas Detalladas</h2>
+            <div id="metricsContent"></div>
+        </div>
+    </div>
+    
+    <script>
+        async function predictFace() {
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const metrics = document.getElementById('metrics');
+            
+            loading.classList.add('show');
+            result.classList.remove('show');
+            metrics.classList.remove('show');
+            
+            try {
+                const response = await fetch('/predict');
+                const data = await response.json();
+                
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    return;
+                }
+                
+                document.getElementById('faceImage').src = 'data:image/png;base64,' + data.image;
+                document.getElementById('realPerson').textContent = data.real;
+                document.getElementById('predictedPerson').textContent = data.predicted;
+                document.getElementById('accuracy').textContent = data.accuracy + '%';
+                document.getElementById('totalTests').textContent = data.total_tests;
+                
+                loading.classList.remove('show');
+                result.classList.add('show');
+            } catch (error) {
+                loading.classList.remove('show');
+                alert('Error al conectar con el servidor');
+                console.error(error);
+            }
+        }
+        
+        async function showMetrics() {
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const metrics = document.getElementById('metrics');
+            const metricsContent = document.getElementById('metricsContent');
+            
+            loading.classList.add('show');
+            result.classList.remove('show');
+            metrics.classList.remove('show');
+            
+            try {
+                const response = await fetch('/metrics');
+                const data = await response.json();
+                
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    return;
+                }
+                
+                let html = '';
+                
+                // Mostrar métricas por persona
+                for (const [person, values] of Object.entries(data)) {
+                    if (person !== 'accuracy' && person !== 'macro avg' && person !== 'weighted avg') {
+                        html += `
+                            <h3 style="margin-top: 20px; color: #667eea;">${person}</h3>
+                            <div class="metric-row">
+                                <span class="metric-label">Precisión:</span>
+                                <span class="metric-value">${(values.precision * 100).toFixed(2)}%</span>
+                            </div>
+                            <div class="metric-row">
+                                <span class="metric-label">Recall:</span>
+                                <span class="metric-value">${(values.recall * 100).toFixed(2)}%</span>
+                            </div>
+                            <div class="metric-row">
+                                <span class="metric-label">F1-Score:</span>
+                                <span class="metric-value">${(values['f1-score'] * 100).toFixed(2)}%</span>
+                            </div>
+                            <div class="metric-row">
+                                <span class="metric-label">Muestras:</span>
+                                <span class="metric-value">${values.support}</span>
+                            </div>
+                        `;
+                    }
+                }
+                
+                // Mostrar promedios
+                if (data['weighted avg']) {
+                    html += `
+                        <h3 style="margin-top: 30px; color: #764ba2;">Promedio Ponderado</h3>
+                        <div class="metric-row">
+                            <span class="metric-label">Precisión:</span>
+                            <span class="metric-value">${(data['weighted avg'].precision * 100).toFixed(2)}%</span>
+                        </div>
+                        <div class="metric-row">
+                            <span class="metric-label">Recall:</span>
+                            <span class="metric-value">${(data['weighted avg'].recall * 100).toFixed(2)}%</span>
+                        </div>
+                        <div class="metric-row">
+                            <span class="metric-label">F1-Score:</span>
+                            <span class="metric-value">${(data['weighted avg']['f1-score'] * 100).toFixed(2)}%</span>
+                        </div>
+                    `;
+                }
+                
+                metricsContent.innerHTML = html;
+                
+                loading.classList.remove('show');
+                metrics.classList.add('show');
+            } catch (error) {
+                loading.classList.remove('show');
+                alert('Error al obtener métricas');
+                console.error(error);
+            }
+        }
+    </script>
+</body>
+</html>
